@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><%- include('../partials/head') %></head>
+<body class="auth-page">
+  <div class="auth-container" style="max-width:480px">
+    <div class="auth-card">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px">
+        <a href="/chat" class="icon-btn">←</a>
+        <h2 style="margin:0">My Profile</h2>
+      </div>
+      <div style="text-align:center;margin-bottom:24px">
+        <div class="avatar" style="width:72px;height:72px;font-size:28px;margin:0 auto 12px;background:<%= getAvatarColor(user.username) %>"><%= user.username[0].toUpperCase() %></div>
+        <h3><%= user.username %></h3>
+        <span style="color:var(--text-muted)"><%= user.email %></span>
+      </div>
+      <form action="/chat/profile/update" method="POST" class="auth-form">
+        <div class="form-group">
+          <label>Bio</label>
+          <textarea name="bio" rows="3" placeholder="Tell others about yourself..." style="resize:vertical"><%= user.bio || '' %></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">Save Changes</button>
+      </form>
+      <div style="margin-top:16px;text-align:center">
+        <p style="color:var(--text-muted);font-size:13px">Member since <%= new Date(user.createdAt).toLocaleDateString('en-IN', {day:'numeric',month:'long',year:'numeric'}) %></p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

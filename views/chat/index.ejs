@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><%- include('../partials/head') %></head>
+<body class="chat-app">
+
+<!-- ====== SIDEBAR ====== -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="sidebar-brand">
+      <svg width="28" height="28" viewBox="0 0 40 40" fill="none">
+        <rect width="40" height="40" rx="12" fill="#6C63FF"/>
+        <path d="M8 14C8 11.8 9.8 10 12 10H28C30.2 10 32 11.8 32 14V24C32 26.2 30.2 28 28 28H22L16 32V28H12C9.8 28 8 26.2 8 24V14Z" fill="white"/>
+        <circle cx="14" cy="19" r="2" fill="#6C63FF"/>
+        <circle cx="20" cy="19" r="2" fill="#6C63FF"/>
+        <circle cx="26" cy="19" r="2" fill="#6C63FF"/>
+      </svg>
+      <span>HomeChat</span>
+    </div>
+    <div class="sidebar-actions">
+      <button class="icon-btn" id="newChatBtn" title="New Chat">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- User search -->
+  <div class="search-box">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input type="text" id="userSearch" placeholder="Search people or groups...">
+  </div>
+  <div class="search-results" id="searchResults"></div>
+
+  <!-- Room tabs -->
+  <div class="room-tabs">
+    <button class="tab-btn active" data-tab="all">All</button>
+    <button class="tab-btn" data-tab="direct">DMs</button>
+    <button class="tab-btn" data-tab="group">Groups</button>
+  </div>
+
+  <!-- Room list -->
+  <div class="room-list" id="roomList">
+    <% if (rooms.length === 0) { %>
+      <div class="empty-rooms">
+        <p>No chats yet.</p>
+        <p>Start one with the + button!</p>
+      </div>
+    <% } %>
+    <% rooms.forEach(room => { %>
+      <% const otherMember = room.type === 'direct' ? room.members.find(m => m.user && m.user._id.toString() !== currentUser._id.toString()) : null; %>
+      <% const myMember = room.members.find(m => m.user && m.user._id.toString() === currentUser._id.toString()); %>
+      <% const isActive = activeRoom && activeRoom._id.toString() === room._id.toString(); %>
+      <a href="/chat/room/<%= room._id %>" class="room-item <%= isActive ? 'active' : '' %>" data-room-id="<%= room._id %>" data-room-type="<%= room.type %>">
+        <div class="room-avatar">
+          <% if (room.type === 'direct' && otherMember && otherMember.user) { %>
+            <div class="avatar" style="background: <%= getAvatarColor(otherMember.user.username) %>"><%= otherMember.user.username[0].toUpperCase() %></div>
+            <span class="status-dot status-<%= otherMember.user.status || 'offline' %>"></span>
+          <% } else { %>
+            <div class="avatar group-avatar"><%= room.name[0].toUpperCase() %></div>
+          <% } %>
+        </div>
+        <div class="room-info">
+          <div class="room-name-row">
+            <span class="room-name">
+              <% if (room.type === 'direct' && otherMember && otherMember.user) { %>
+                <%= otherMember.user.username %>
+              <% } else { %>
+                <%= room.name %>
+              <% } %>
+            </span>
+            <% if (room.lastMessage) { %>
+              <span class="room-time"><%= formatTime(room.lastActivity) %></span>
+            <% } %>
+          </div>
+          <div class="room-preview-row">
+            <span class="room-preview"><%= room.lastMessage ? (room.lastMessage.deleted ? 'Message deleted' : room.lastMessage.content?.substring(0, 40) + (room.lastMessage.content?.length > 40 ? '...' : '')) : 'Start chatting' %></span>
+            <% if (myMember && myMember.unreadCount > 0) { %>
+              <span class="unread-badge"><%= myMember.unreadCount > 99 ? '99+' : myMember.unreadCount %></span>
+            <% } %>
+          </div>
+        </div>
+      </a>
+    <% }) %>
+  </div>
+
+  <!-- Sidebar footer -->
+  <div class="sidebar-footer">
+    <a href="/chat/profile" class="user-me">
+      <div class="avatar" style="background: <%= getAvatarColor(currentUser.username) %>"><%= currentUser.username[0].toUpperCase() %></div>
+      <div class="user-me-info">
+        <span class="user-me-name"><%= currentUser.username %></span>
+        <span class="user-me-status">● Online</span>
+      </div>
+    </a>
+    <form action="/auth/logout" method="POST">
+      <button type="submit" class="icon-btn logout-btn" title="Logout">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </button>
+    </form>
+  </div>
+</aside>
+
+<!-- ====== MAIN AREA ====== -->
+<main class="chat-main" id="chatMain">
+  <% if (!activeRoom) { %>
+    <!-- Welcome Screen -->
+    <div class="welcome-screen">
+      <div class="welcome-content">
+        <svg width="80" height="80" viewBox="0 0 40 40" fill="none">
+          <rect width="40" height="40" rx="12" fill="#6C63FF" opacity="0.15"/>
+          <path d="M8 14C8 11.8 9.8 10 12 10H28C30.2 10 32 11.8 32 14V24C32 26.2 30.2 28 28 28H22L16 32V28H12C9.8 28 8 26.2 8 24V14Z" fill="#6C63FF" opacity="0.5"/>
+          <circle cx="14" cy="19" r="2" fill="#6C63FF"/>
+          <circle cx="20" cy="19" r="2" fill="#6C63FF"/>
+          <circle cx="26" cy="19" r="2" fill="#6C63FF"/>
+        </svg>
+        <h2>Welcome to HomeChat</h2>
+        <p>Select a chat or start a new one to begin messaging</p>
+        <button class="btn btn-primary" id="welcomeNewChat">Start a conversation</button>
+      </div>
+    </div>
+  <% } else { %>
+    <!-- Chat header -->
+    <% const chatOther = activeRoom.type === 'direct' ? activeRoom.members.find(m => m.user && m.user._id.toString() !== currentUser._id.toString()) : null; %>
+    <header class="chat-header">
+      <button class="icon-btn mobile-back" id="mobileBack">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <div class="chat-header-info">
+        <% if (activeRoom.type === 'direct' && chatOther && chatOther.user) { %>
+          <div class="avatar sm" style="background: <%= getAvatarColor(chatOther.user.username) %>"><%= chatOther.user.username[0].toUpperCase() %></div>
+          <div>
+            <h3><%= chatOther.user.username %></h3>
+            <span class="header-status" id="headerStatus"><%= chatOther.user.status === 'online' ? '● Online' : `Last seen ${formatTime(chatOther.user.lastSeen)}` %></span>
+          </div>
+        <% } else { %>
+          <div class="avatar sm group-avatar"><%= activeRoom.name[0].toUpperCase() %></div>
+          <div>
+            <h3><%= activeRoom.name %></h3>
+            <span class="header-status"><%= activeRoom.members.length %> members</span>
+          </div>
+        <% } %>
+      </div>
+      <div class="chat-header-actions">
+        <% if (activeRoom.type === 'group') { %>
+          <button class="icon-btn" id="groupInfoBtn" title="Group Info">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </button>
+        <% } %>
+        <button class="icon-btn" id="searchMsgBtn" title="Search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Messages area -->
+    <div class="messages-area" id="messagesArea">
+      <% if (messages.length === 0) { %>
+        <div class="no-messages">
+          <p>No messages yet. Say hello! 👋</p>
+        </div>
+      <% } %>
+      <% let lastDate = null; %>
+      <% messages.forEach(msg => { %>
+        <% const msgDate = new Date(msg.createdAt).toDateString(); %>
+        <% if (msgDate !== lastDate) { lastDate = msgDate; %>
+          <div class="date-divider"><span><%= formatDate(msg.createdAt) %></span></div>
+        <% } %>
+        <% const isMe = msg.sender && msg.sender._id.toString() === currentUser._id.toString(); %>
+        <div class="message-wrapper <%= isMe ? 'me' : 'them' %>" data-msg-id="<%= msg._id %>">
+          <% if (!isMe && activeRoom.type === 'group') { %>
+            <div class="avatar xs" style="background: <%= getAvatarColor(msg.sender ? msg.sender.username : 'X') %>"><%= msg.sender ? msg.sender.username[0].toUpperCase() : '?' %></div>
+          <% } %>
+          <div class="message-bubble <%= msg.deleted ? 'deleted' : '' %>">
+            <% if (!isMe && activeRoom.type === 'group') { %>
+              <span class="msg-sender-name"><%= msg.sender ? msg.sender.username : 'Unknown' %></span>
+            <% } %>
+            <% if (msg.replyTo && !msg.deleted) { %>
+              <div class="reply-preview">
+                <span>Replying to: <%= msg.replyTo.content?.substring(0, 50) %>...</span>
+              </div>
+            <% } %>
+            <p class="msg-content"><%= msg.deleted ? '🚫 This message was deleted' : msg.content %></p>
+            <div class="msg-meta">
+              <span class="msg-time"><%= formatTimeShort(msg.createdAt) %></span>
+              <% if (msg.edited && !msg.deleted) { %><span class="msg-edited">edited</span><% } %>
+              <% if (isMe) { %><span class="msg-ticks">✓✓</span><% } %>
+            </div>
+            <% if (msg.reactions && msg.reactions.length > 0 && !msg.deleted) { %>
+              <div class="msg-reactions">
+                <% msg.reactions.forEach(r => { %>
+                  <span class="reaction" data-msg-id="<%= msg._id %>" data-emoji="<%= r.emoji %>"><%= r.emoji %> <%= r.users.length %></span>
+                <% }) %>
+              </div>
+            <% } %>
+          </div>
+          <% if (!msg.deleted) { %>
+            <div class="msg-actions">
+              <button class="msg-action-btn emoji-react-btn" data-msg-id="<%= msg._id %>">😊</button>
+              <button class="msg-action-btn reply-btn" data-msg-id="<%= msg._id %>" data-content="<%= msg.content?.substring(0, 80) %>">↩</button>
+              <% if (isMe) { %>
+                <button class="msg-action-btn edit-btn" data-msg-id="<%= msg._id %>" data-content="<%= msg.content %>">✏</button>
+                <button class="msg-action-btn delete-btn" data-msg-id="<%= msg._id %>">🗑</button>
+              <% } %>
+            </div>
+          <% } %>
+        </div>
+      <% }) %>
+    </div>
+
+    <!-- Typing indicator -->
+    <div class="typing-indicator" id="typingIndicator" style="display:none">
+      <span id="typingText">Someone is typing</span>
+      <span class="typing-dots"><span></span><span></span><span></span></span>
+    </div>
+
+    <!-- Reply preview -->
+    <div class="reply-bar" id="replyBar" style="display:none">
+      <div class="reply-bar-content">
+        <span>↩ Replying to: </span>
+        <span id="replyPreviewText"></span>
+      </div>
+      <button id="cancelReply" class="icon-btn">✕</button>
+    </div>
+
+    <!-- Edit bar -->
+    <div class="reply-bar edit-bar" id="editBar" style="display:none">
+      <div class="reply-bar-content">
+        <span>✏ Editing message</span>
+      </div>
+      <button id="cancelEdit" class="icon-btn">✕</button>
+    </div>
+
+    <!-- Message input -->
+    <div class="message-input-area">
+      <button class="icon-btn emoji-picker-toggle" id="emojiToggle">😊</button>
+      <div class="emoji-picker" id="emojiPicker" style="display:none">
+        <% ['😀','😂','😍','🥰','😎','🤔','👍','👎','❤️','🔥','🎉','✅','😭','🙏','💯','🤣','😊','😅','🫶','💪'].forEach(e => { %>
+          <span class="emoji-opt" data-emoji="<%= e %>"><%= e %></span>
+        <% }) %>
+      </div>
+      <textarea id="msgInput" placeholder="Type a message..." rows="1" autocomplete="off"></textarea>
+      <button class="icon-btn send-btn" id="sendBtn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      </button>
+    </div>
+  <% } %>
+</main>
+
+<!-- ====== MODALS ====== -->
+<!-- New Chat Modal -->
+<div class="modal-overlay" id="newChatModal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>New Conversation</h3>
+      <button class="icon-btn close-modal">✕</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="tab-btn active" data-modal-tab="dm">Direct Message</button>
+      <button class="tab-btn" data-modal-tab="group">Create Group</button>
+    </div>
+    <!-- DM Tab -->
+    <div class="modal-tab-content" id="dmTab">
+      <div class="form-group">
+        <label>Search for a user</label>
+        <input type="text" id="dmSearch" placeholder="Search by username...">
+      </div>
+      <div id="dmResults" class="user-results"></div>
+    </div>
+    <!-- Group Tab -->
+    <div class="modal-tab-content" id="groupTab" style="display:none">
+      <form action="/chat/room/create" method="POST">
+        <input type="hidden" name="type" value="group">
+        <div class="form-group">
+          <label>Group Name</label>
+          <input type="text" name="name" placeholder="My Awesome Group" required>
+        </div>
+        <div class="form-group">
+          <label>Description (optional)</label>
+          <input type="text" name="description" placeholder="What's this group about?">
+        </div>
+        <div class="form-group">
+          <label>Add Members (search)</label>
+          <input type="text" id="groupMemberSearch" placeholder="Search by username...">
+          <div id="groupMemberResults" class="user-results"></div>
+          <div id="selectedMembers" class="selected-members"></div>
+          <div id="memberInputs"></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">Create Group</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Group Info Modal -->
+<% if (activeRoom && activeRoom.type === 'group') { %>
+<div class="modal-overlay" id="groupInfoModal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      <h3><%= activeRoom.name %></h3>
+      <button class="icon-btn close-modal">✕</button>
+    </div>
+    <p class="modal-sub"><%= activeRoom.description || 'No description' %></p>
+    <div class="members-list">
+      <h4>Members (<%= activeRoom.members.length %>)</h4>
+      <% activeRoom.members.forEach(m => { %>
+        <% if (m.user) { %>
+          <div class="member-item">
+            <div class="avatar sm" style="background: <%= getAvatarColor(m.user.username) %>"><%= m.user.username[0].toUpperCase() %></div>
+            <span><%= m.user.username %></span>
+            <% if (m.role === 'admin') { %><span class="badge badge-admin">Admin</span><% } %>
+            <span class="status-text status-<%= m.user.status %>"><%= m.user.status %></span>
+          </div>
+        <% } %>
+      <% }) %>
+    </div>
+    <!-- Invite member (admin only) -->
+    <% const myMemberInfo = activeRoom.members.find(m => m.user && m.user._id.toString() === currentUser._id.toString()); %>
+    <% if (myMemberInfo && myMemberInfo.role === 'admin') { %>
+      <div class="invite-section">
+        <h4>Invite Member</h4>
+        <div class="invite-row">
+          <input type="text" id="inviteInput" placeholder="Enter username...">
+          <button class="btn btn-primary" id="inviteBtn" data-room-id="<%= activeRoom._id %>">Invite</button>
+        </div>
+        <div id="inviteResult"></div>
+      </div>
+    <% } %>
+    <div class="modal-footer">
+      <form action="/chat/room/<%= activeRoom._id %>/leave" method="POST">
+        <button type="submit" class="btn btn-danger">Leave Group</button>
+      </form>
+    </div>
+  </div>
+</div>
+<% } %>
+
+<!-- Emoji Reaction Picker -->
+<div class="emoji-reaction-picker" id="emojiReactionPicker" style="display:none">
+  <% ['👍','❤️','😂','😮','😢','🙏','🔥','🎉'].forEach(e => { %>
+    <span class="reaction-opt" data-emoji="<%= e %>"><%= e %></span>
+  <% }) %>
+</div>
+
+<script>
+  window.ROOM_ID = '<%= activeRoom ? activeRoom._id : "" %>';
+  window.CURRENT_USER_ID = '<%= currentUser._id %>';
+  window.CURRENT_USERNAME = '<%= currentUser.username %>';
+</script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/chat.js"></script>
+</body>
+</html>
